@@ -1,0 +1,213 @@
+openapi: 3.0.3
+info:
+  title: WebhookForge API
+  version: "1.0"
+  description: >
+    Webhook management and reliable event-delivery platform. Register
+    endpoints, publish events, and track signed, retried webhook
+    deliveries to external services.
+servers:
+  - url: http://localhost:3000/api/v1
+security:
+  - bearerAuth: []
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: "JWT or wf_live_... API key"
+  schemas:
+    Error:
+      type: object
+      properties:
+        error: { type: string }
+    User:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        email: { type: string, format: email }
+        role: { type: string, enum: [member, admin] }
+        created_at: { type: string, format: date-time }
+    Endpoint:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        url: { type: string, format: uri }
+        active: { type: boolean }
+        subscribed_event_types:
+          type: array
+          items: { type: string }
+        created_at: { type: string, format: date-time }
+    Event:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        event_type: { type: string }
+        payload: { type: object }
+        occurred_at: { type: string, format: date-time }
+    Delivery:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        event_id: { type: string, format: uuid }
+        endpoint_id: { type: string, format: uuid }
+        status: { type: string, enum: [pending, processing, succeeded, failed, abandoned] }
+        attempt_count: { type: integer }
+        response_code: { type: integer, nullable: true }
+        duration_ms: { type: integer, nullable: true }
+paths:
+  /registration:
+    post:
+      summary: Register a new user
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                registration:
+                  type: object
+                  properties:
+                    email: { type: string }
+                    password: { type: string }
+      responses:
+        "201": { description: Created }
+        "422": { description: Validation error, content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+  /session:
+    post:
+      summary: Log in and receive a JWT
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                session:
+                  type: object
+                  properties:
+                    email: { type: string }
+                    password: { type: string }
+      responses:
+        "200": { description: OK }
+        "401": { description: Invalid credentials }
+  /api_keys:
+    get:
+      summary: List API keys
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Create an API key (plaintext token returned once)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                api_key:
+                  type: object
+                  properties:
+                    name: { type: string }
+      responses:
+        "201": { description: Created }
+  /api_keys/{id}:
+    delete:
+      summary: Revoke an API key
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        "204": { description: No Content }
+  /endpoints:
+    get:
+      summary: List endpoints
+      responses:
+        "200": { description: OK }
+    post:
+      summary: Register a new webhook endpoint
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                endpoint:
+                  type: object
+                  properties:
+                    url: { type: string }
+                    subscribed_event_types:
+                      type: array
+                      items: { type: string }
+      responses:
+        "201": { description: Created (includes signing_secret once) }
+        "422": { description: Validation error (e.g. SSRF-blocked URL) }
+  /endpoints/{id}:
+    get:
+      summary: Show an endpoint
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+      responses: { "200": { description: OK } }
+    patch:
+      summary: Update an endpoint
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+      responses: { "200": { description: OK } }
+    delete:
+      summary: Deactivate an endpoint
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+      responses: { "204": { description: No Content } }
+  /events:
+    get:
+      summary: List events (paginated)
+      parameters:
+        - { name: per_page, in: query, schema: { type: integer } }
+      responses: { "200": { description: OK } }
+    post:
+      summary: Publish an event (fans out deliveries to subscribed endpoints)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                event:
+                  type: object
+                  properties:
+                    event_type: { type: string }
+                    payload: { type: object }
+      responses: { "201": { description: Created } }
+  /events/{id}:
+    get:
+      summary: Show an event
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+      responses: { "200": { description: OK } }
+  /deliveries:
+    get:
+      summary: List deliveries across all of the current user's endpoints
+      parameters:
+        - { name: per_page, in: query, schema: { type: integer } }
+      responses: { "200": { description: OK } }
+  /deliveries/{id}:
+    get:
+      summary: Show a delivery
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+      responses: { "200": { description: OK } }
+  /deliveries/{id}/retry:
+    post:
+      summary: Manually retry a failed or abandoned delivery
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+      responses:
+        "200": { description: OK }
+        "422": { description: Delivery is not in a retryable state }
+  /endpoints/{endpoint_id}/deliveries:
+    get:
+      summary: List deliveries for a specific endpoint
+      parameters: [{ name: endpoint_id, in: path, required: true, schema: { type: string } }]
+      responses: { "200": { description: OK } }
+  /dashboard:
+    get:
+      summary: Aggregate stats (endpoint/event counts, delivery success rate, recent activity)
+      responses: { "200": { description: OK } }

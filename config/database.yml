@@ -1,0 +1,20 @@
+default: &default
+  adapter: postgresql
+  encoding: unicode
+  pool: <%= ENV.fetch("RAILS_MAX_THREADS") { 5 } %>
+  url: <%= ENV["DATABASE_URL"] %>
+
+development:
+  <<: *default
+  database: webhookforge_development
+
+test:
+  <<: *default
+  url: <%= ENV["DATABASE_URL_TEST"] || ENV["DATABASE_URL"] %>
+  database: webhookforge_test
+
+production:
+  <<: *default
+  database: webhookforge_production
+  username: webhookforge
+  password: <%= ENV["WEBHOOKFORGE_DATABASE_PASSWORD"] %>

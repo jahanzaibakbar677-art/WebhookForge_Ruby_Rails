@@ -1,0 +1,14 @@
+/.bundle
+/log/*
+/tmp/*
+!/log/.keep
+!/tmp/.keep
+/db/*.sqlite3
+/db/*.sqlite3-journal
+/public/assets
+.env
+/coverage/
+.DS_Store
+/storage/*
+!/storage/.keep
+/config/master.key

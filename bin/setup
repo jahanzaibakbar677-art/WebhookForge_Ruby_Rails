@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+bundle install
+cp -n .env.example .env || true
+bin/rails db:prepare
+echo "Setup complete. Run bin/rails server to start the app."
